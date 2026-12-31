@@ -29,7 +29,7 @@ void ReduceMaxCnShapes(benchmark::internal::Benchmark * b) {
     for (int64_t c : { 8, 16, 32, 64, 128, 256 }) {
         b->Args({ c, 64 });
     }
-    for (int64_t n : { 1, 2, 4, 8, 16, 32, 64, 128 }) {
+    for (int64_t n : { 1, 2, 4, 8, 16, 32, 128 }) {
         b->Args({ 128, n });
     }
     b->Args({ 64, 8 });
