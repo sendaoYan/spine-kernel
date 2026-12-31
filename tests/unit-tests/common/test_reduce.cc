@@ -414,4 +414,34 @@ TEST(SpeReduceAllTest, IntegerMeanUsesExactSumAcrossAccumulatorLimit_Full) {
     CheckWideAverage<uint16_t>();
 }
 
+TEST(SpeReduceMaxCnTest, F32FindsMaxAtSegmentEndAndTail) {
+    // The CN horizontal reduction runs over the first segment's VL and keeps
+    // the tail partials for the final reduction. Put the maximum at the last
+    // lane of the first 32-element segment and in the tail strip to catch any
+    // mix-up of the two widths.
+    constexpr int64_t bytes = sizeof(float);
+    const auto        check = [](int64_t n, int64_t max_index, float value) {
+        std::vector<float> input(n, -1.0f);
+        input[max_index] = value;
+        float scalar_out = 0;
+        sk::scalar::spe_reduce_cn<float, float, spe_reduce_op::ReduceMax>(
+            input.data(), 0, std::array<int64_t, 2>{ n * bytes, bytes }, &scalar_out, 0,
+            std::array<int64_t, 2>{ bytes, bytes }, 1, n);
+        EXPECT_FLOAT_EQ(scalar_out, value);
+#ifdef SPINE_KERNEL_TEST_RVV
+        float rvv_out = 0;
+        sk::rvv::spe_reduce_cn<float, float, spe_reduce_op::ReduceMax>(
+            input.data(), 0, std::array<int64_t, 2>{ n * bytes, bytes }, &rvv_out, 0,
+            std::array<int64_t, 2>{ bytes, bytes }, 1, n);
+        EXPECT_FLOAT_EQ(rvv_out, value);
+#endif
+    };
+    // Maximum at the last lane of the first segment (n = 31, 32, 33).
+    for (int64_t n : { 31, 32, 33 }) {
+        check(n, std::min<int64_t>(n, 32) - 1, 7.0f);
+    }
+    // Maximum in the tail strip (only present when n > 32).
+    check(33, 32, 8.0f);
+}
+
 }  // namespace
