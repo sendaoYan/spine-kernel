@@ -21,6 +21,20 @@ void Shapes(benchmark::internal::Benchmark * b) {
     }
 }
 
+// Independent CN ReduceMax sweep: (c, n) = (rows, row width). This maps the old
+// spe_reduce_max_nc [N, C] row max to spe_reduce_cn with c == N, n == C.
+// Keep the N=64 and C=8 sample points and cover the scalar/RVV crossover.
+void ReduceMaxCnShapes(benchmark::internal::Benchmark * b) {
+    b->ArgNames({ "outputs", "length" });
+    for (int64_t c : { 8, 16, 32, 64, 128, 256 }) {
+        b->Args({ c, 64 });
+    }
+    for (int64_t n : { 1, 2, 4, 8, 16, 32, 64, 128 }) {
+        b->Args({ 128, n });
+    }
+    b->Args({ 64, 8 });
+}
+
 template <auto fn, bool cn, Op op, class T = float, class O = T> void Run(benchmark::State & state) {
     int64_t           c = state.range(0), n = state.range(1);
     const int64_t     pitch = (cn ? n : c) * sizeof(T);
@@ -73,4 +87,15 @@ REGISTER_REDUCE(rvv, nc, false);
 REGISTER_REDUCE(rvv, cn, true);
 #endif
 #undef REGISTER_REDUCE
+
+#ifdef BENCH_REGISTER_SCALAR
+BENCHMARK_TEMPLATE(Run, scalar::spe_reduce_cn<float, float, Op::ReduceMax>, true, Op::ReduceMax)
+    ->Name("scalar/spe_reduce_cn/max")
+    ->Apply(ReduceMaxCnShapes);
+#endif
+#ifdef BENCH_REGISTER_RVV
+BENCHMARK_TEMPLATE(Run, rvv::spe_reduce_cn<float, float, Op::ReduceMax>, true, Op::ReduceMax)
+    ->Name("rvv/spe_reduce_cn/max")
+    ->Apply(ReduceMaxCnShapes);
+#endif
 }  // namespace
